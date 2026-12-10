@@ -2,7 +2,7 @@
     "name": "hryvinskyi/magento2-customer-sign-in-api",
     "description": "Contracts of the customer sign-in suite: sign-in methods and their roles, a customer's enrolled factors and recovery codes, the pending sign-in between a first and a second step, the verification gate that finishes it, and the outcomes and refusals a sign-in can end in.",
     "type": "magento2-module",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "license": "MIT",
     "authors": [
         {

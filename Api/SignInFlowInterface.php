@@ -41,6 +41,17 @@ interface SignInFlowInterface
     public function pending(): ?PendingSignInInterface;
 
     /**
+     * Why the current session has no pending sign-in that can still be answered
+     *
+     * A page that finds no pending sign-in reads it to tell the customer why their sign-in ended.
+     *
+     * @return RefusalReason|null Expired when the pending sign-in took longer than its time limit,
+     *     AttemptsExhausted when its entries were used up, null when one can still be answered or there is none
+     *     (never started, finished or cancelled)
+     */
+    public function pendingEndedBy(): ?RefusalReason;
+
+    /**
      * Discard the pending sign-in of the current session, if any
      *
      * @return void

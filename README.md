@@ -62,18 +62,18 @@ Every interface, enum and exception here is `@api`, in the namespace `Hryvinskyi
 | Contract | Does |
 |---|---|
 | `CustomerFactorsInterface` | `listFor($customerId)`: every factor, recovery codes included, in the order they were enrolled. `get($customerId, $factorId)`: one factor, scoped to the customer; another customer's factor is answered with `NoSuchEntityException`. `requiresVerification($customerId)`: whether the customer's sign-ins need a second step. |
-| `FactorEnrolmentInterface` | `enrol($customerId, $methodCode, $label, $writer)`: one transaction holding the factor, the method's own data and, for the first `Enforcement` factor, the recovery codes. `remove($customerId, $factorId, $actor)`, `removeAll($customerId, $actor)`, `markUsed($factorId)`. While the engine's **Email Customers About Changes** setting is on, the customer is e-mailed about every factor added and removed (the recovery codes excepted), except a removal by `RemovalActor::Erasure`. |
+| `FactorEnrolmentInterface` | `enrol($customerId, $methodCode, $label, $writer)`: one transaction holding the factor, the method's own data and, for the first `Enforcement` factor, the recovery codes. `remove($customerId, $factorId, $actor)`, `removeAll($customerId, $actor)`, `markUsed($factorId)`. Every factor added and removed is told to the factor-change listeners (see *Extension points*); the engine's own listener e-mails the customer while its **Email Customers About Changes** setting is on (the recovery codes excepted), except about a removal by `RemovalActor::Erasure`. |
 | `FactorDataWriterInterface` | `write(FactorInterface $factor)`: the method's own data for a factor being enrolled. It runs inside the enrolment's transaction, after the factor got its id; anything it throws rolls the whole enrolment back. |
 | `RecoveryCodesInterface` | `regenerate($customerId)`: a new set, returned once in clear; every earlier code stops working. `remaining($customerId)`. `consume($customerId, $code)`: compared without regard to letter case, separators and spaces; while the engine's **Email Customers About Changes** setting is on, the customer is e-mailed when a code is used. |
 
-`enrol()` throws `SignInRefusedException` when the method is unknown, can neither sign in nor verify, or is switched off for the current website, and when the label is empty or too long. `remove()` throws it for the recovery codes, which go only with the last `Enforcement` factor, and when the actor is `RemovalActor::Customer`, the factor is the customer's last `Enforcement` factor, and the second-step requirement of the current website covers the customer. A store administrator (`RemovalActor::Admin`) and a data-erasure run (`RemovalActor::Erasure`) may remove it; `removeAll()` is never refused. `regenerate()` throws it when the customer has no `Enforcement` factor.
+`enrol()` throws `SignInRefusedException` when an enrolment admission refuses the customer, before anything is written, when the method is unknown, can neither sign in nor verify, or is switched off for the current website, and when the label is empty or too long. `remove()` throws it for the recovery codes, which go only with the last `Enforcement` factor, and when the actor is `RemovalActor::Customer`, the factor is the customer's last `Enforcement` factor, and the second-step requirement of the current website covers the customer. A store administrator (`RemovalActor::Admin`) and a data-erasure run (`RemovalActor::Erasure`) may remove it; `removeAll()` is never refused. `regenerate()` throws it when the customer has no `Enforcement` factor.
 
 ### The sign-in
 
 | Contract | Does |
 |---|---|
-| `SignInFlowInterface` | `completeFirstStep($customerId, $methodCode)`: after a first step that proved the customer's identity, opens the session when no second step is due or when the method can also answer one; otherwise parks a pending sign-in in the session, replacing an older one. `pending()` and `cancelPending()`. |
-| `VerificationGateInterface` | `verify($factorId, \Closure $check)`: the only way to finish a second step. It runs `$check` only when the pending sign-in, the factor and the customer's budget of failed entries allow it, and only after reserving one entry, so parallel requests use no more entries than the pending sign-in allows. A check that passes opens the session and marks the factor used; one that fails or throws is counted. A check that throws is logged and never rethrown. |
+| `SignInFlowInterface` | `completeFirstStep($customerId, $methodCode)`: after a first step that proved the customer's identity, opens the session when no second step is due or when the method can also answer one; otherwise parks a pending sign-in in the session, replacing an older one. `pending()`, `pendingEndedBy()` (why the session's pending sign-in can no longer be answered: `Expired`, `AttemptsExhausted`, or null) and `cancelPending()`. |
+| `VerificationGateInterface` | `verify($factorId, \Closure $check)`: the only way to finish a second step. It runs `$check` only when the pending sign-in, the factor and the customer's budget of failed entries allow it, and only after reserving one entry, so parallel requests use no more entries than the pending sign-in allows. A check that passes opens the session and marks the factor used; one that fails or throws is counted. A check that throws is logged and never rethrown. The order of its decisions, and where a store's own rules join it, is under *Extension points*. |
 | `ParkedSignInInterface` | `isParkedInThisRequest()`: whether a password sign-in in this request was parked for its second step. A storefront page that signs customers in by password reads it to send the customer to the second step instead of treating the sign-in as failed. |
 | `RecentSignInInterface` | `isRecent()`: whether the current session was opened recently, by a password sign-in or a sign-in of the suite, for the customer signed in now. A session opened without such a proof (an administrator signed in as the customer, a switch of store view) is never recent. |
 
@@ -110,6 +110,7 @@ A module that gives a customer access by a password alone, without a session of 
 | `AttemptsExhausted` | `attempts_exhausted` | No entry left; the pending sign-in is discarded and the sign-in starts over. |
 | `TooManyFailures` | `too_many_failures` | The customer's budget of failed second-step entries is spent for now; the check did not run. |
 | `WrongWebsite` | `wrong_website` | The pending sign-in was started on another website, or, while accounts are kept per website, the account belongs to another one. |
+| `NetworkLimited` | `network_limited` | Too many failed sign-ins came from the network the request came from; the account itself may be clean. |
 
 `RemovalActor`: `customer`, `admin` and `erasure`. The customer is told about a removal they or a store administrator made, and the notice says which; a removal by a data-erasure or anonymisation run is not told, because that run answers to the person for it.
 
@@ -118,6 +119,22 @@ A module that gives a customer access by a password alone, without a session of 
 - `Exception\SignInRefusedException` (a `LocalizedException`): a refusal the customer can act on. Its message is written for the customer. Any other exception carries a message for a developer or an administrator and is not shown to a customer.
 - `Exception\VerificationRequiredException` (an `AuthenticationException`): a password was right, but the account needs a second step that only the store's website offers, so a password-only access such as a web API token is refused. The web APIs answer it as an authentication failure. Its message is fixed and says nothing about the account's methods: "This account needs a second sign-in step. Sign in on the store's website."
 - `Exception\SecondStepSetUpRequiredException` (an `AuthenticationException`): a password was right, but the store requires a second step from the customer and they have not set one up. A second step is set up only on the store's website, so a password-only access such as a web API token is refused. The web APIs answer it as an authentication failure. Its message is fixed, names no kind of method, and may be shown to the customer: "Your store requires a second sign-in step. Sign in on the store's website and add one."
+
+## Extension points
+
+A store or another package adds its own rules to the engine through these contracts. Each is a pool in the engine's global `etc/di.xml`; the engine's README shows the entries.
+
+| Contract | Asked | Can |
+|---|---|---|
+| `FactorChangeListenerInterface` | After a factor is added or removed and the change is written, and after a recovery code finished a sign-in. Inside a transaction the caller holds open, that is before the caller commits: a rollback there leaves a notice about a change that did not happen. | React: send a notice, write an audit line. A listener that throws is logged; the change and the other listeners go on. |
+| `FactorDetailsProviderInterface` | Before the listeners are told, and for a removal before the method's data is deleted. | Describe a factor of its own method (label → value, translated), for example the passkey provider. |
+| `VerificationAdmissionInterface` | By the gate, after it made sure the factor may answer the pending sign-in and before it reserves an entry. | Refuse the entry with a `RefusalReason`; nothing is spent. It only reads. |
+| `VerificationClaimInterface` | By the gate, after the entry is reserved and before the method's check runs. | Count the entry, or refuse it: the entry is spent and the check does not run. |
+| `SignInPassedListenerInterface` | When a sign-in proved a second step and opened the session: a second step answered at the gate, or a first step by a method that also verifies (a passkey). A first step by a method that only signs in (a password, an e-mailed code) is not told. | React. A listener that throws is logged; the sign-in stands. |
+| `SecondStepFailedListenerInterface` | When a second-step check did not pass, the entry that used up the pending sign-in included. | React. A listener that throws is logged; the refusal stands. |
+| `EnrolmentAdmissionInterface` | By `FactorEnrolmentInterface::enrol()` before it writes anything, and by a page before it offers to add a factor. | Refuse with a phrase the customer reads. |
+
+The gate decides in this order: the pending sign-in and its website, the factor's owner and method, the admissions, the customer's hourly budget of failures, the entry reservation, the claims, the check, then the step listeners. The first refusal ends the entry.
 
 ## Writing a sign-in method
 

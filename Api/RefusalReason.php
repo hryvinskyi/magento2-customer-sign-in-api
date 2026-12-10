@@ -62,4 +62,9 @@ enum RefusalReason: string
      * or, while accounts are kept per website, the account itself belongs to another website
      */
     case WrongWebsite = 'wrong_website';
+
+    /**
+     * Too many failed sign-ins came from the network the request came from; the account itself may be clean
+     */
+    case NetworkLimited = 'network_limited';
 }

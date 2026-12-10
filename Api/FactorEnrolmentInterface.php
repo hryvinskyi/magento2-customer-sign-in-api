@@ -16,10 +16,10 @@ use Magento\Framework\Exception\NoSuchEntityException;
 /**
  * Adds and removes a customer's factors
  *
- * The customer is e-mailed about every factor added and every factor removed, except a removal a data-erasure run
- * makes (RemovalActor::Erasure). The recovery codes come and go with
- * the factors that make a second step due: the first such factor creates them, and removing the last one removes
- * them.
+ * Every factor added and every factor removed is told to the store's factor-change listeners
+ * (FactorChangeListenerInterface) after the change is written; the engine's own listener e-mails the customer,
+ * except about a removal a data-erasure run makes (RemovalActor::Erasure). The recovery codes come and go with the
+ * factors that make a second step due: the first such factor creates them, and removing the last one removes them.
  *
  * @api
  */
@@ -36,8 +36,9 @@ interface FactorEnrolmentInterface
      * @param string $label The factor's name; surrounding spaces are dropped
      * @param FactorDataWriterInterface $writer
      * @return EnrolmentResultInterface
-     * @throws SignInRefusedException When the method is unknown, can neither sign in nor verify, or is switched off
-     *                                for the current website, or when the label is empty or too long
+     * @throws SignInRefusedException When an enrolment admission refuses the customer (nothing is written), when the
+     *                                method is unknown, can neither sign in nor verify, or is switched off for the
+     *                                current website, or when the label is empty or too long
      */
     public function enrol(
         int $customerId,

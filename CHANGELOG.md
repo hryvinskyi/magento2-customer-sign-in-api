@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-10
+
+### Added
+- `FactorChangeListenerInterface`: told about every factor added or removed, with the factor's details, and every
+  recovery code used, after the change is written. Inside a transaction the caller holds open, that is before the
+  caller commits.
+- `FactorDetailsProviderInterface`: a method package describes its own factors, read before a removal deletes them.
+- `VerificationAdmissionInterface` and `VerificationClaimInterface`: a store's own rules may refuse a second-step entry
+  before anything is spent, or count a reserved entry before its check runs.
+- `SignInPassedListenerInterface`: told when a sign-in proved a second step: a second step answered at the
+  verification gate, or a first step by a method that also verifies. A first step by a method that only signs in is
+  not told.
+- `SignInFlowInterface::pendingEndedBy()`: why the session's pending sign-in can no longer be answered (`Expired`,
+  `AttemptsExhausted`), so a page tells the customer why their sign-in ended.
+- `RefusalReason::NetworkLimited`: too many failed sign-ins came from the request's network; the account itself may
+  be clean.
+- `SecondStepFailedListenerInterface`: told when a second-step check did not pass.
+- `EnrolmentAdmissionInterface`: may refuse adding a factor for now; `FactorEnrolmentInterface::enrol()` asks it first.
+
 ## [1.0.1] - 2026-12-09
 
 ### Added
